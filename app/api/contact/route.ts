@@ -3,6 +3,76 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
+type Enquiry = {
+  name: string;
+  email: string;
+  phone: string;
+  service: string;
+  message: string;
+};
+
+// Free WhatsApp alert to the owner via CallMeBot (https://www.callmebot.com).
+// One-time setup: from the owner's WhatsApp, send "I allow callmebot to send me
+// messages" to CallMeBot's number, then put the returned key in CALLMEBOT_API_KEY.
+function isCallMeBotConfigured() {
+  return Boolean(process.env.CALLMEBOT_API_KEY && process.env.CALLMEBOT_PHONE);
+}
+
+async function sendCallMeBotNotification(data: Enquiry) {
+  const apiKey = process.env.CALLMEBOT_API_KEY;
+  const ownerPhone = process.env.CALLMEBOT_PHONE;
+
+  if (!apiKey || !ownerPhone) {
+    throw new Error("CallMeBot configuration is incomplete");
+  }
+
+  const text = [
+    "*New website enquiry - MotoNet Solutions*",
+    `Name: ${data.name}`,
+    `Phone: ${data.phone || "Not provided"}`,
+    `Email: ${data.email || "Not provided"}`,
+    `Service: ${data.service || "Not specified"}`,
+    `Message: ${data.message}`,
+  ].join("\n");
+
+  const url = new URL("https://api.callmebot.com/whatsapp.php");
+  url.searchParams.set("phone", ownerPhone);
+  url.searchParams.set("text", text.slice(0, 1500));
+  url.searchParams.set("apikey", apiKey);
+
+  const response = await fetch(url, {
+    method: "GET",
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.text().catch(() => "");
+
+  // CallMeBot answers HTTP 200 with an HTML page; failures are reported in its text.
+  if (!response.ok || /error|invalid|not activated|apikey is/i.test(body)) {
+    console.error("CallMeBot notification failed", {
+      httpStatus: response.status,
+      detail: body
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 200),
+    });
+    throw new Error(`CallMeBot error (HTTP ${response.status})`);
+  }
+}
+
+function isMetaConfigured() {
+  return Boolean(
+    process.env.WHATSAPP_ACCESS_TOKEN &&
+      process.env.WHATSAPP_PHONE_NUMBER_ID &&
+      process.env.WHATSAPP_OWNER_RECIPIENT &&
+      process.env.WHATSAPP_TEMPLATE_NAME &&
+      process.env.WHATSAPP_TEMPLATE_LANGUAGE &&
+      process.env.WHATSAPP_GRAPH_API_VERSION
+  );
+}
+
+// Meta WhatsApp Cloud API (charged per template message). Used only when it is
+// configured and CallMeBot is not.
 async function sendWhatsAppNotification(data: {
   name: string;
   phone: string;
@@ -97,16 +167,27 @@ export async function POST(request: NextRequest) {
     });
 
     let whatsappSent = false;
+    let provider: "callmebot" | "meta" | "none" = "none";
 
     try {
-      await sendWhatsAppNotification({ name, phone, service, message });
+      if (isCallMeBotConfigured()) {
+        provider = "callmebot";
+        await sendCallMeBotNotification({ name, email, phone, service, message });
+      } else if (isMetaConfigured()) {
+        provider = "meta";
+        await sendWhatsAppNotification({ name, phone, service, message });
+      } else {
+        throw new Error("No WhatsApp provider configured");
+      }
       whatsappSent = true;
       console.info("WhatsApp notification accepted", {
         submissionId: submission.id,
+        provider,
       });
     } catch (error) {
       console.error("WhatsApp notification could not be sent", {
         submissionId: submission.id,
+        provider,
         reason: error instanceof Error ? error.message : "Unknown error",
       });
     }

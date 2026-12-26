@@ -91,8 +91,9 @@ yarn dev
 |----------|----------|---------|
 | `DATABASE_URL` | **Yes** | PostgreSQL connection string used by Prisma. Without it, the contact form API will fail. |
 | `NEXTAUTH_URL` | Recommended | Base URL of the site, used for SEO / absolute links / sitemap. Set to your local or production URL. |
+| `CALLMEBOT_PHONE` / `CALLMEBOT_API_KEY` | Optional | Free WhatsApp alert to the owner for each contact-form enquiry, via [CallMeBot](https://www.callmebot.com). Takes priority over the Meta `WHATSAPP_*` settings. |
 
-There are **no third-party API keys** required to run the site. The contact form writes directly
+No third-party API keys are required to run the site (WhatsApp alerts are optional). The contact form writes directly
 to PostgreSQL.
 
 ---

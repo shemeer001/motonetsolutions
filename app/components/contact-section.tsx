@@ -46,6 +46,7 @@ export default function ContactSection() {
       });
       if (res?.ok) {
         toast.success('Message sent successfully! We will get back to you soon.');
+        openWhatsAppWithDetails(formData);
         setFormData({ name: '', email: '', phone: '', service: '', message: '' });
       } else {
         toast.error('Failed to send message. Please try again.');
@@ -55,6 +56,25 @@ export default function ContactSection() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // After a successful submit, open a WhatsApp chat with the owner pre-filled
+  // with the enquiry details (free click-to-chat; the customer taps Send).
+  const openWhatsAppWithDetails = (data: typeof formData) => {
+    const text = [
+      'Hello MotoNet Solutions, I just sent an enquiry from your website.',
+      `Name: ${data.name}`,
+      data.phone ? `Phone: ${data.phone}` : '',
+      data.email ? `Email: ${data.email}` : '',
+      data.service ? `Service: ${data.service}` : '',
+      `Message: ${data.message}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const url = `https://wa.me/919020217721?text=${encodeURIComponent(text)}`;
+    const win = window?.open?.(url, '_blank');
+    // Pop-ups are often blocked after an async request: navigate instead.
+    if (!win) window.location.href = url;
   };
 
   const handleWhatsApp = () => {
